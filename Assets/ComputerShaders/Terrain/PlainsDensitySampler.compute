@@ -1,0 +1,30 @@
+#pragma kernel CSMain
+
+RWStructuredBuffer<float> _Densities;
+int    _Size;
+float3 _Origin;
+float  _Step;
+
+// Trivial density just to validate the pipeline.
+float EvaluateDensity(float3 p)
+{
+    // Example: "solid below Y=0"
+    return -p.y;
+}
+
+[numthreads(8, 8, 8)]
+void CSMain (uint3 id : SV_DispatchThreadID)
+{
+    int3 cid = int3(id.x, id.y, id.z);
+
+    if (cid.x >= _Size || cid.y >= _Size || cid.z >= _Size) 
+        return;
+
+    float3 local = (float3)cid;
+    float3 worldPos = _Origin + local * _Step;
+
+    float density = EvaluateDensity(worldPos);
+    int index = (cid.z * _Size * _Size) + (cid.y * _Size) + cid.x;
+
+    _Densities[index] = density;
+}

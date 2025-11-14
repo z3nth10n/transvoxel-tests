@@ -1,0 +1,150 @@
+#pragma kernel CSMain
+
+#include "Assets/Shaders/FastNoiseLite.hlsl"
+
+RWStructuredBuffer<float> _Densities;
+
+int _Size;
+float3 _Origin;
+float _Step;
+
+// ==========================
+// Heightmap noise uniforms
+// ==========================
+int   _HM_Seed;
+float _HM_Frequency;
+int   _HM_NoiseType;
+int   _HM_RotationType3D;
+
+int   _HM_FractalType;
+int   _HM_Octaves;
+float _HM_Lacunarity;
+float _HM_Gain;
+float _HM_WeightedStrength;
+float _HM_PingPongStrength;
+
+int   _HM_CellularDistanceFunction;
+int   _HM_CellularReturnType;
+float _HM_CellularJitterModifier;
+
+int   _HM_DomainWarpType;
+float _HM_DomainWarpAmp;
+
+// ==========================
+// Density (3D) noise uniforms
+// ==========================
+int   _N3D_Seed;
+float _N3D_Frequency;
+int   _N3D_NoiseType;
+int   _N3D_RotationType3D;
+
+int   _N3D_FractalType;
+int   _N3D_Octaves;
+float _N3D_Lacunarity;
+float _N3D_Gain;
+float _N3D_WeightedStrength;
+float _N3D_PingPongStrength;
+
+int   _N3D_CellularDistanceFunction;
+int   _N3D_CellularReturnType;
+float _N3D_CellularJitterModifier;
+
+int   _N3D_DomainWarpType;
+float _N3D_DomainWarpAmp;
+
+// ==========================
+// Strengths (same as in C#)
+// ==========================
+float _HeightmapStrength;
+float _Noise3DStrength;
+
+
+// Creates fnl_state from _HM_* uniforms
+fnl_state CreateHeightmapState()
+{
+    fnl_state state = fnlCreateState(_HM_Seed);
+
+    state.frequency              = max(abs(_HM_Frequency), 0.0001f);
+    state.noise_type             = (fnl_noise_type)_HM_NoiseType;
+    state.rotation_type_3d       = (fnl_rotation_type_3d)_HM_RotationType3D;
+
+    state.fractal_type           = (fnl_fractal_type)_HM_FractalType;
+    state.octaves                = _HM_Octaves;
+    state.lacunarity             = _HM_Lacunarity;
+    state.gain                   = _HM_Gain;
+    state.weighted_strength      = _HM_WeightedStrength;
+    state.ping_pong_strength     = _HM_PingPongStrength;
+
+    state.cellular_distance_func = (fnl_cellular_distance_func)_HM_CellularDistanceFunction;
+    state.cellular_return_type   = (fnl_cellular_return_type)_HM_CellularReturnType;
+    state.cellular_jitter_mod    = _HM_CellularJitterModifier;
+
+    state.domain_warp_type       = (fnl_domain_warp_type)_HM_DomainWarpType;
+    state.domain_warp_amp        = _HM_DomainWarpAmp;
+
+    return state;
+}
+
+// Creates fnl_state from _N3D_* uniforms
+fnl_state CreateNoise3DState()
+{
+    fnl_state state = fnlCreateState(_N3D_Seed);
+
+    state.frequency              = max(abs(_N3D_Frequency), 0.0001f);
+    state.noise_type             = (fnl_noise_type)_N3D_NoiseType;
+    state.rotation_type_3d       = (fnl_rotation_type_3d)_N3D_RotationType3D;
+
+    state.fractal_type           = (fnl_fractal_type)_N3D_FractalType;
+    state.octaves                = _N3D_Octaves;
+    state.lacunarity             = _N3D_Lacunarity;
+    state.gain                   = _N3D_Gain;
+    state.weighted_strength      = _N3D_WeightedStrength;
+    state.ping_pong_strength     = _N3D_PingPongStrength;
+
+    state.cellular_distance_func = (fnl_cellular_distance_func)_N3D_CellularDistanceFunction;
+    state.cellular_return_type   = (fnl_cellular_return_type)_N3D_CellularReturnType;
+    state.cellular_jitter_mod    = _N3D_CellularJitterModifier;
+
+    state.domain_warp_type       = (fnl_domain_warp_type)_N3D_DomainWarpType;
+    state.domain_warp_amp        = _N3D_DomainWarpAmp;
+
+    return state;
+}
+
+// === Equivalent DensityGenerator ===
+//
+// plane   = -y;
+// height  = heightMapNoise.GetNoise(x, z) * _heightMapStrength;
+// noise3D = noise3D.GetNoise(x, y, z) * _noise3DStrength;
+// return plane + height + noise3D;
+float EvaluateDensity(float3 worldPos, fnl_state heightState, fnl_state noise3DState)
+{
+    float plane   = -worldPos.y;
+    float height  = fnlGetNoise2D(heightState, worldPos.x, worldPos.z) * _HeightmapStrength;
+    float noise3D = fnlGetNoise3D(noise3DState, worldPos.x, worldPos.y, worldPos.z) * _Noise3DStrength;
+
+    // doesn't work
+    // Guard against FastNoiseLite returning NaNs/Infs for rare seeds/settings.
+    // noise3D = isfinite(noise3D) ? noise3D : 0.0f;
+
+    return plane + height + noise3D;
+}
+
+[numthreads(8, 8, 8)]
+void CSMain(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _Size || id.y >= _Size || id.z >= _Size)
+        return;
+
+    float3 local    = float3(id);
+    float3 worldPos = _Origin + local * _Step;
+
+    fnl_state heightState  = CreateHeightmapState();
+    fnl_state noise3DState = CreateNoise3DState();
+
+    float density = EvaluateDensity(worldPos, heightState, noise3DState);
+
+    // Match CPU DensityJob layout: x-major, y next, z fastest.
+    uint index = id.x * _Size * _Size + id.y * _Size + id.z;
+    _Densities[index] = density;
+}

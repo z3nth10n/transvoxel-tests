@@ -1,0 +1,117 @@
+#pragma kernel CSMain
+
+#include "Assets/Shaders/FastNoiseLite.hlsl"
+
+RWStructuredBuffer<float> _Densities;
+
+int    _Size;
+float3 _Origin;
+float  _Step;
+
+// === Extra parameters for the noise ===
+// (You can rename them and expose them as Unity properties)
+int seed;         // Equivalent to the 'seed' from the second shader
+
+// ------------------------------------------------------------------
+// Noise utilities (adapted from the second shader)
+// ------------------------------------------------------------------
+
+float noise(float2 worldPos, float amplitude, fnl_state props)
+{
+    return fnlGetNoise2D(props, worldPos.x, worldPos.y) * amplitude;
+}
+
+// fnl_state fnlCreateState(int seed, float frequency, int octaves, float lacunarity, float gain)
+
+// We create the states inside the function so we can treat 'seed'
+// as a uniform (not as a compile-time constant).
+void CreateNoiseStates(
+    out fnl_state props0,
+    out fnl_state props1,
+    out fnl_state props2,
+    out fnl_state props4,
+    out fnl_state props5,
+    out fnl_state props8,
+    out fnl_state props7)
+{
+    props0 = fnlCreateState(seed, 0.00700f, 2, 2.00000f, 0.30000f);
+    props1 = fnlCreateState(seed, 0.00700f, 2, 2.00000f, 0.30000f);
+    props2 = fnlCreateState(seed, 0.00300f, 3, 3.00000f, 0.30000f);
+    props4 = fnlCreateState(seed, 0.00040f, 2, 3.00000f, 0.50000f);
+    props5 = fnlCreateState(seed, 0.00050f, 4, 3.00000f, 0.50000f);
+    props8 = fnlCreateState(seed, 0.00040f, 3, 5.00000f, 0.30000f);
+    props7 = fnlCreateState(seed, 0.00003f, 2, 2.00000f, 0.50000f);
+}
+
+float finalNoise(float3 pos)
+{
+    fnl_state props0;
+    fnl_state props1;
+    fnl_state props2;
+    fnl_state props4;
+    fnl_state props5;
+    fnl_state props8;
+    fnl_state props7;
+
+    CreateNoiseStates(props0, props1, props2, props4, props5, props8, props7);
+
+    float2 xz = pos.xz;
+
+    float op0 = noise(xz + float2(253.00000f, 43.00000f), 19.20000f, props0);
+    float op1 = noise(xz + float2(0.00000f,   0.00000f), 19.20000f, props1);
+    float op2 = noise(xz + float2(op1, op0), 48.00000f,  props2);
+    float op3 = (op2 * 2.0f);
+    float op4 = noise(xz + float2(op3, op3), 24.00000f, props4);
+    float op5 = noise(xz + float2(op4, op4), 192.00000f, props5);
+    float op6 = (op5 * 2.0f);
+    float op7 = noise(xz + float2(op6, op6), 960.00000f, props7);
+    float op8 = noise(xz + float2(op6, op6), 72.00000f,  props8);
+    float op9 = (op8 + op7);
+
+    float value = op9;
+    return value;
+}
+
+// ------------------------------------------------------------------
+// Density evaluation: here noiseGenerated() is adapted to float
+// ------------------------------------------------------------------
+
+float EvaluateDensity(float3 worldPos)
+{
+    // You can choose whether to work in grid-space or world-space.
+    // Here I use worldPos directly as the 'pos' from the second shader.
+    float3 pos = worldPos;
+
+    float value = finalNoise(pos);
+    // Same base formula as in noiseGenerated:
+    value = (value - pos.y) * 0.5f;
+
+    // The original shader converted to int and packed it into 8 bits.
+    // Here we normalize it to [-1, 1] so we can work in float:
+    float d = clamp(value * -127.0f, -127.0f, 127.0f); // same clamp
+    float density = d / 127.0f;                        // [-1, 1]
+
+    // If you want to invert solid/empty, change it to 'return -density;'
+    return density;
+}
+
+// ------------------------------------------------------------------
+// Main kernel: same as your first shader, but using the noise
+// ------------------------------------------------------------------
+
+[numthreads(8, 8, 8)]
+void CSMain (uint3 id : SV_DispatchThreadID)
+{
+    int3 cid = int3(id.x, id.y, id.z);
+
+    if (cid.x >= _Size || cid.y >= _Size || cid.z >= _Size)
+        return;
+
+    float3 local = (float3)cid;
+    float3 worldPos = _Origin + local * _Step;
+
+    float density = EvaluateDensity(worldPos);
+
+    int index = (cid.z * _Size * _Size) + (cid.y * _Size) + cid.x;
+    _Densities[index] = density;
+}
