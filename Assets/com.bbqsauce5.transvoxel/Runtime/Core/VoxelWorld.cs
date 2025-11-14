@@ -39,12 +39,21 @@ public class VoxelWorld : MonoBehaviour
             _worldSettings,
             _worldState);
 
-        var densityGenerationTask = new DensityTask(
+        //var densityGenerationTask = new DensityTask(
+        //    _worldSettings,
+        //    _worldState,
+        //    _generatorSettings);
+
+        //var chunkUniformStateTask = new UniformityTask(
+        //    _worldState);
+
+        var densityGenerationTask = new DensityTaskGpu(
             _worldSettings,
             _worldState,
-            _generatorSettings);
+            _generatorSettings,
+            _worldSettings.OverworldDensityCfg);
 
-        var chunkUniformStateTask = new UniformityTask(
+        var chunkUniformStateTask = new UniformityTaskGpu(
             _worldState);
 
         var filterChunkUpdatesTask = new FilterTask(

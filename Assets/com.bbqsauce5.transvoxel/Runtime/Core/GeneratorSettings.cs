@@ -4,10 +4,10 @@
 public class GeneratorSettings
 {
     [Header("Density")]
-    [SerializeField] FastNoiseLiteInstance HeightmapNoise;
-    [SerializeField] FastNoiseLiteInstance DensityNoise;
-    [SerializeField] float HeightmapStrength;
-    [SerializeField] float DensityStrength;
+    [SerializeField] public FastNoiseLiteInstance HeightmapNoise;
+    [SerializeField] public FastNoiseLiteInstance DensityNoise;
+    [SerializeField] public float HeightmapStrength;
+    [SerializeField] public float DensityStrength;
 
     [Header("Materials")]
     [SerializeField] FastNoiseLiteInstance StonesNoise;

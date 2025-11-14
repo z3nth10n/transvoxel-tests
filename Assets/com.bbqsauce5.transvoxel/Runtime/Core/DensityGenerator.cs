@@ -28,10 +28,12 @@ public struct DensityGenerator
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public float GetValue(float x, float y, float z)
     {
-        var plane = -y;
-        var heightMap = _heightMapNoise.GetNoise(x, z) * _heightMapStrength;
-        var noise3D = _noise3D.GetNoise(x, y, z) * _noise3DStrength;
+        //var plane = -y;
+        //var heightMap = _heightMapNoise.GetNoise(x, z) * _heightMapStrength;
+        //var noise3D = _noise3D.GetNoise(x, y, z) * _noise3DStrength;
 
-        return plane + heightMap + noise3D;
+        //return plane + heightMap + noise3D;
+
+        return -y;
     }
 }
